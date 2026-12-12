@@ -1,0 +1,56 @@
+
+name: Restore ZIP to Repository Root
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract ZIP backup
+        run: |
+          mkdir -p /tmp/store
+          unzip -q store.zip -d /tmp/store
+
+      - name: Locate project root
+        run: |
+          ROOT=/tmp/store
+
+          while [ ! -f "$ROOT/package.json" ]; do
+            NEXT=$(find "$ROOT" -mindepth 2 -maxdepth 2 \
+              -type f -name package.json | head -n 1)
+
+            if [ -z "$NEXT" ]; then
+              echo "Could not locate package.json"
+              exit 1
+            fi
+
+            ROOT=$(dirname "$NEXT")
+          done
+
+          echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
+
+      - name: Replace repository root contents
+        run: |
+          find . -mindepth 1 -maxdepth 1 \
+            ! -name '.git' \
+            ! -name '.github' \
+            -exec rm -rf {} +
+
+          cp -a "$PROJECT_ROOT"/. .
+
+      - name: Commit restored project
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Restore project files from store.zip" || echo "No changes"
+          git push
