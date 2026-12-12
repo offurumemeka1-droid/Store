@@ -20,25 +20,34 @@ jobs:
           mkdir -p /tmp/store
           unzip -q store.zip -d /tmp/store
 
-      - name: Locate project root
+      - name: Display ZIP structure
+        run: |
+          echo "Files found in backup:"
+          find /tmp/store -maxdepth 4 -type f | head -100
+
+      - name: Find actual project folder
         run: |
           ROOT=/tmp/store
 
-          while [ ! -f "$ROOT/package.json" ]; do
-            NEXT=$(find "$ROOT" -mindepth 2 -maxdepth 2 \
-              -type f -name package.json | head -n 1)
+          while true; do
+            COUNT=$(find "$ROOT" -mindepth 1 -maxdepth 1 | wc -l)
 
-            if [ -z "$NEXT" ]; then
-              echo "Could not locate package.json"
-              exit 1
+            if [ "$COUNT" -ne 1 ]; then
+              break
             fi
 
-            ROOT=$(dirname "$NEXT")
+            NEXT=$(find "$ROOT" -mindepth 1 -maxdepth 1 -type d)
+
+            if [ -z "$NEXT" ]; then
+              break
+            fi
+
+            ROOT="$NEXT"
           done
 
           echo "PROJECT_ROOT=$ROOT" >> "$GITHUB_ENV"
 
-      - name: Replace repository root contents
+      - name: Replace repository contents
         run: |
           find . -mindepth 1 -maxdepth 1 \
             ! -name '.git' \
@@ -47,10 +56,10 @@ jobs:
 
           cp -a "$PROJECT_ROOT"/. .
 
-      - name: Commit restored project
+      - name: Commit changes
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Restore project files from store.zip" || echo "No changes"
+          git commit -m "Restore complete ZIP backup" || echo "No changes"
           git push
